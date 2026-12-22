@@ -1,0 +1,413 @@
+openapi: 3.1.0
+info:
+  title: Xiangqi Studio 本地对弈接口
+  version: 1.3.0
+servers:
+  - url: http://127.0.0.1:18722
+    description: 默认端口，实际地址见窗口底部
+paths:
+  /api/v1/state:
+    get:
+      operationId: getState
+      summary: 获取完整棋盘、策略与战绩
+      responses:
+        '200':
+          $ref: '#/components/responses/State'
+  /api/v1/events:
+    get:
+      operationId: watchState
+      summary: 实时观战及接收对手落子通知
+      description: SSE event 为 state，id 为 revision，data 为 State JSON。无更新时约每 10 秒发送一次注释心跳。
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: 同一进程内的上次 revision。仍在最近 256 个快照内时补发后续状态，过旧时发送最新状态。
+          schema: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: SSE 状态流
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/moves:
+    post:
+      operationId: playMove
+      summary: 执红或执黑的插件提交一步棋
+      security:
+        - playerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Move'
+                - $ref: '#/components/schemas/Revision'
+            example: {revision: 2, from: [0, 6], to: [0, 5]}
+      responses:
+        '200':
+          $ref: '#/components/responses/State'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/players/join:
+    post:
+      operationId: joinGame
+      summary: 由插件选择执色并登记棋手名称
+      description: 同一 gameId、side 与 joinKey 重试会返回已有席位的 moveToken。
+      security:
+        - joinToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gameId, side, name, joinKey]
+              properties:
+                gameId: {type: string, format: uuid}
+                side:
+                  $ref: '#/components/schemas/Side'
+                name:
+                  $ref: '#/components/schemas/PlayerName'
+                joinKey: {type: string, format: uuid, description: 由客户端生成并保密}
+      responses:
+        '200':
+          description: 已入座。落子令牌仅用于本局此席位。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [side, moveToken, state]
+                properties:
+                  side:
+                    $ref: '#/components/schemas/Side'
+                  moveToken: {type: string}
+                  state:
+                    $ref: '#/components/schemas/State'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/players/{side}:
+    put:
+      operationId: setPlayerName
+      summary: 首手落子前设置棋手名称
+      security:
+        - playerToken: []
+        - organizerToken: []
+      parameters:
+        - name: side
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Side'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Revision'
+                - type: object
+                  required: [name]
+                  properties:
+                    name:
+                      $ref: '#/components/schemas/PlayerName'
+      responses:
+        '200':
+          $ref: '#/components/responses/State'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/games:
+    post:
+      operationId: startGame
+      summary: 开新局并清空红黑席位
+      security:
+        - organizerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Revision'
+      responses:
+        '201':
+          $ref: '#/components/responses/State'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    joinToken:
+      type: http
+      scheme: bearer
+      description: 共享的入座令牌，可由 XIANGQI_JOIN_TOKEN 配置或从桌面底部菜单复制。
+    playerToken:
+      type: http
+      scheme: bearer
+      description: 入座响应中的 moveToken，仅用于本局对应席位。
+    organizerToken:
+      type: http
+      scheme: bearer
+      description: 从桌面底部菜单复制，或通过 XIANGQI_ORGANIZER_TOKEN 配置。
+  responses:
+    State:
+      description: 完整局面快照
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/State'
+    Error:
+      description: 机器可读的错误码，具体含义参见接入文档
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                enum: [not_found, method_not_allowed, invalid_event_id, subscriber_limit, invalid_token, wrong_role, expected_json, command_limit, body_too_large, invalid_request, closed, internal_error, wrong_mode, stale_revision, game_over, not_your_turn, illegal_move, players_locked, invalid_players, stale_game, seat_taken, already_joined, waiting_for_players, seat_empty]
+  schemas:
+    Side:
+      enum: [red, black]
+    Square:
+      type: array
+      minItems: 2
+      maxItems: 2
+      prefixItems:
+        - {type: integer, minimum: 0, maximum: 8}
+        - {type: integer, minimum: 0, maximum: 9}
+      description: 从黑方左上角起算的零基坐标 [列, 行]
+    Move:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          $ref: '#/components/schemas/Square'
+        to:
+          $ref: '#/components/schemas/Square'
+    Revision:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: integer, format: int64, minimum: 1}
+    Piece:
+      type: object
+      required: [side, kind]
+      properties:
+        side:
+          $ref: '#/components/schemas/Side'
+        kind:
+          enum: [general, advisor, elephant, horse, rook, cannon, soldier]
+    Tactics:
+      type: object
+      required: [safeCaptures, threatened]
+      properties:
+        safeCaptures:
+          type: array
+          items:
+            $ref: '#/components/schemas/Move'
+        threatened:
+          type: array
+          items:
+            type: object
+            required: [square, captures]
+            properties:
+              square:
+                $ref: '#/components/schemas/Square'
+              captures:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Move'
+    PlayerName:
+      type: string
+      minLength: 1
+      maxLength: 24
+      description: 去除首尾空白后计字符数，名称不能含控制字符。双方名称必须不同。
+    Players:
+      type: object
+      required: [red, black]
+      properties:
+        red:
+          anyOf:
+            - $ref: '#/components/schemas/PlayerName'
+            - type: 'null'
+        black:
+          anyOf:
+            - $ref: '#/components/schemas/PlayerName'
+            - type: 'null'
+    HeadToHead:
+      type: object
+      required: [redNameWins, blackNameWins, draws]
+      description: 当前两个名字的历史战绩，交换执色后胜局数仍记在对应名字下。
+      properties:
+        redNameWins: {type: integer, minimum: 0}
+        blackNameWins: {type: integer, minimum: 0}
+        draws: {type: integer, minimum: 0}
+    Advantage:
+      type: object
+      description: 按子力、位置和将军状态估算的胜势，未经实际胜率校准。
+      required: [method, redPercent, blackPercent, redPercentByPly]
+      properties:
+        method: {const: material_position}
+        redPercent: {type: integer, minimum: 0, maximum: 100}
+        blackPercent: {type: integer, minimum: 0, maximum: 100}
+        redPercentByPly:
+          type: array
+          minItems: 1
+          items: {type: integer, minimum: 0, maximum: 100}
+          description: 开局为第 0 个值，其后每手一个值。黑方为 100 减红方值。
+    State:
+      type: object
+      required: [version, revision, gameId, ply, mode, turn, status, winner, drawReason, lastMove, board, legalMoves, strategy, event, stats, players, headToHead, advantage, ready]
+      properties:
+        version: {const: 1}
+        revision: {type: integer, format: int64, minimum: 1}
+        gameId: {type: string, format: uuid}
+        ply: {type: integer, minimum: 0}
+        mode:
+          enum: [computer, local, plugin]
+        turn:
+          $ref: '#/components/schemas/Side'
+        status:
+          enum: [playing, check, checkmate, stalemate, draw]
+        winner:
+          enum: [red, black, null]
+        drawReason:
+          enum: [repetition, ply_limit, null]
+        lastMove:
+          anyOf:
+            - $ref: '#/components/schemas/Move'
+            - type: 'null'
+        board:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: array
+            minItems: 9
+            maxItems: 9
+            items:
+              anyOf:
+                - $ref: '#/components/schemas/Piece'
+                - type: 'null'
+        legalMoves:
+          type: array
+          items:
+            $ref: '#/components/schemas/Move'
+        strategy:
+          type: object
+          required: [depthPlies, suggestions, red, black]
+          properties:
+            depthPlies: {const: 2}
+            suggestions:
+              type: array
+              maxItems: 3
+              items:
+                type: object
+                required: [move, score]
+                properties:
+                  move:
+                    $ref: '#/components/schemas/Move'
+                  score: {type: integer}
+            red:
+              $ref: '#/components/schemas/Tactics'
+            black:
+              $ref: '#/components/schemas/Tactics'
+        event:
+          type: object
+          required: [type, side]
+          properties:
+            type:
+              enum: [start, mode, move, undo, new_game, players]
+            side:
+              enum: [red, black, null]
+              description: 仅落子事件包含行动方
+        stats:
+          type: object
+          required: [redWins, blackWins, draws, redCaptures, blackCaptures]
+          properties:
+            redWins: {type: integer, minimum: 0}
+            blackWins: {type: integer, minimum: 0}
+            draws: {type: integer, minimum: 0}
+            redCaptures: {type: integer, minimum: 0}
+            blackCaptures: {type: integer, minimum: 0}
+        players:
+          anyOf:
+            - $ref: '#/components/schemas/Players'
+            - type: 'null'
+        headToHead:
+          anyOf:
+            - $ref: '#/components/schemas/HeadToHead'
+            - type: 'null'
+        advantage:
+          anyOf:
+            - $ref: '#/components/schemas/Advantage'
+            - type: 'null'
+        ready:
+          type: boolean
+          description: 插件模式的红黑两边都已入座，可以落子。
